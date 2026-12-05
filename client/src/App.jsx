@@ -28,6 +28,7 @@ export function App() {
   const [reviews, setReviews] = useState([]);
   const [isOnline, setIsOnline] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasUploaded, setHasUploaded] = useState(false);
 
   // Filters state
   const [selectedProduct, setSelectedProduct] = useState('');
@@ -65,15 +66,17 @@ export function App() {
     }
   };
 
-  // Initial load
+  // Check API health on mount; load reviews/stats only after a file is uploaded in this session
   useEffect(() => {
     checkHealth()
       .then(() => setIsOnline(true))
       .catch(() => setIsOnline(false));
 
-    loadStats();
-    loadReviews();
-  }, [selectedProduct, selectedSentiment, selectedTopic]);
+    if (hasUploaded) {
+      loadStats();
+      loadReviews();
+    }
+  }, [hasUploaded, selectedProduct, selectedSentiment, selectedTopic]);
 
   // Extract unique product list for the filter dropdown
   const productOptions = useMemo(() => {
@@ -112,6 +115,7 @@ export function App() {
   };
 
   const handleDataRefresh = () => {
+    setHasUploaded(true);
     loadStats();
     loadReviews();
   };
@@ -124,85 +128,98 @@ export function App() {
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         
-        {/* CSV Upload & Batch Trigger Card */}
+        {/* CSV Upload & Auto AI Trigger Card */}
         <UploadCard
           onUploadSuccess={handleDataRefresh}
           onAnalyzeComplete={handleDataRefresh}
         />
 
-        {/* Executive Summary Cards */}
-        <section aria-label="Summary Statistics">
-          <SummaryCards stats={stats} />
-        </section>
-
-        {/* Middle Section: Top Insights & Visual Charts */}
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start" aria-label="Insights & Charts">
-          <div className="lg:col-span-2">
-            <InsightCards
-              topComplaints={stats?.topComplaints || []}
-              topPraises={stats?.topPraises || []}
-            />
+        {!hasUploaded ? (
+          <div className="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center shadow-sm">
+            <h3 className="text-base font-semibold text-gray-800">
+              Ready for AI Review Analysis
+            </h3>
+            <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">
+              Upload any customer review CSV file above. ReviewLens will automatically clean your data, detect duplicates, and run AI sentiment &amp; topic analysis.
+            </p>
           </div>
-          <div className="lg:col-span-1">
-            <Charts stats={stats} />
-          </div>
-        </section>
+        ) : (
+          <>
+            {/* Executive Summary Cards */}
+            <section aria-label="Summary Statistics">
+              <SummaryCards stats={stats} />
+            </section>
 
-        {/* Product Breakdown & Rating Mismatches (Bonus) */}
-        <section aria-label="Product Insights">
-          <ProductInsights
-            productBreakdown={stats?.productBreakdown || []}
-            ratingMismatches={stats?.ratingMismatches || {}}
-          />
-        </section>
+            {/* Middle Section: Top Insights & Visual Charts */}
+            <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start" aria-label="Insights & Charts">
+              <div className="lg:col-span-2">
+                <InsightCards
+                  topComplaints={stats?.topComplaints || []}
+                  topPraises={stats?.topPraises || []}
+                />
+              </div>
+              <div className="lg:col-span-1">
+                <Charts stats={stats} />
+              </div>
+            </section>
 
-        {/* Filter Bar */}
-        <section aria-label="Review Filters">
-          <FilterBar
-            products={productOptions}
-            selectedProduct={selectedProduct}
-            onProductChange={setSelectedProduct}
-            selectedSentiment={selectedSentiment}
-            onSentimentChange={setSelectedSentiment}
-            selectedTopic={selectedTopic}
-            onTopicChange={setSelectedTopic}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onResetFilters={handleResetFilters}
-            totalMatching={filteredReviews.length}
-          />
-        </section>
+            {/* Product Breakdown & Rating Mismatches (Bonus) */}
+            <section aria-label="Product Insights">
+              <ProductInsights
+                productBreakdown={stats?.productBreakdown || []}
+                ratingMismatches={stats?.ratingMismatches || {}}
+              />
+            </section>
 
-        {/* Review Table */}
-        <section aria-label="Review Table">
-          <ReviewTable
-            reviews={filteredReviews}
-            onReplyGenerated={handleReplyGenerated}
-          />
-        </section>
+            {/* Filter Bar */}
+            <section aria-label="Review Filters">
+              <FilterBar
+                products={productOptions}
+                selectedProduct={selectedProduct}
+                onProductChange={setSelectedProduct}
+                selectedSentiment={selectedSentiment}
+                onSentimentChange={setSelectedSentiment}
+                selectedTopic={selectedTopic}
+                onTopicChange={setSelectedTopic}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                onResetFilters={handleResetFilters}
+                totalMatching={filteredReviews.length}
+              />
+            </section>
 
-        {/* AI Cache & Performance Bar */}
-        {stats?.cache && (
-          <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm flex flex-wrap items-center justify-between text-xs text-gray-600 gap-3">
-            <div className="flex items-center space-x-2 text-gray-800 font-semibold">
-              <Zap className="w-4 h-4 text-amber-500" />
-              <span>AI Caching & Performance Metrics</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="bg-gray-100 px-2.5 py-1 rounded-md">
-                <strong>{stats.cache.uniqueEntries}</strong> Unique Hashes Cached
-              </span>
-              <span className="bg-emerald-50 text-emerald-800 font-medium px-2.5 py-1 rounded-md border border-emerald-200">
-                ⚡ <strong>{stats.cache.totalReusedHits}</strong> Reused Cache Hits (Saved API Calls)
-              </span>
-              {stats?.ratingMismatches?.count > 0 && (
-                <span className="bg-rose-50 text-rose-800 font-medium px-2.5 py-1 rounded-md border border-rose-200 flex items-center gap-1">
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <strong>{stats.ratingMismatches.count}</strong> Rating Mismatches Flagged
-                </span>
-              )}
-            </div>
-          </div>
+            {/* Review Table */}
+            <section aria-label="Review Table">
+              <ReviewTable
+                reviews={filteredReviews}
+                onReplyGenerated={handleReplyGenerated}
+              />
+            </section>
+
+            {/* AI Cache & Performance Bar */}
+            {stats?.cache && (
+              <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm flex flex-wrap items-center justify-between text-xs text-gray-600 gap-3">
+                <div className="flex items-center space-x-2 text-gray-800 font-semibold">
+                  <Zap className="w-4 h-4 text-amber-500" />
+                  <span>AI Caching & Performance Metrics</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="bg-gray-100 px-2.5 py-1 rounded-md">
+                    <strong>{stats.cache.uniqueEntries}</strong> Unique Hashes Cached
+                  </span>
+                  <span className="bg-emerald-50 text-emerald-800 font-medium px-2.5 py-1 rounded-md border border-emerald-200">
+                    ⚡ <strong>{stats.cache.totalReusedHits}</strong> Reused Cache Hits (Saved API Calls)
+                  </span>
+                  {stats?.ratingMismatches?.count > 0 && (
+                    <span className="bg-rose-50 text-rose-800 font-medium px-2.5 py-1 rounded-md border border-rose-200 flex items-center gap-1">
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      <strong>{stats.ratingMismatches.count}</strong> Rating Mismatches Flagged
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
         )}
 
       </main>

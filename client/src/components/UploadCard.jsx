@@ -17,7 +17,7 @@ export const UploadCard = ({ onUploadSuccess, onAnalyzeComplete }) => {
   const [analysisStats, setAnalysisStats] = useState(null);
   const [error, setError] = useState(null);
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files[0];
     if (file) {
       if (!file.name.endsWith('.csv')) {
@@ -25,23 +25,35 @@ export const UploadCard = ({ onUploadSuccess, onAnalyzeComplete }) => {
         return;
       }
       setSelectedFile(file);
+      setUploadStats(null);
+      setAnalysisStats(null);
       setError(null);
+      await handleUploadAndAnalyze(file);
     }
   };
 
-  const handleUpload = async () => {
-    if (!selectedFile) return;
+  const handleUploadAndAnalyze = async (fileToProcess) => {
+    const targetFile = fileToProcess || selectedFile;
+    if (!targetFile) return;
 
     try {
       setIsUploading(true);
       setError(null);
-      const res = await uploadCSV(selectedFile);
-      setUploadStats(res.stats);
-      if (onUploadSuccess) onUploadSuccess(res);
+      const uploadRes = await uploadCSV(targetFile);
+      setUploadStats(uploadRes.stats);
+      if (onUploadSuccess) onUploadSuccess(uploadRes);
+      setIsUploading(false);
+
+      // Automatically trigger AI Agent batch analysis right after upload
+      setIsAnalyzing(true);
+      const analyzeRes = await triggerBatchAnalysis();
+      setAnalysisStats(analyzeRes.stats);
+      if (onAnalyzeComplete) onAnalyzeComplete(analyzeRes.stats);
     } catch (err) {
-      setError(err.response?.data?.error || err.message || 'File upload failed');
+      setError(err.response?.data?.error || err.message || 'Upload or AI analysis failed');
     } finally {
       setIsUploading(false);
+      setIsAnalyzing(false);
     }
   };
 
@@ -72,23 +84,20 @@ export const UploadCard = ({ onUploadSuccess, onAnalyzeComplete }) => {
           </p>
         </div>
 
-        {uploadStats && (
+        {(isUploading || isAnalyzing) && (
+          <div className="inline-flex items-center space-x-2 bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium text-sm px-4 py-2 rounded-lg">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>{isUploading ? 'Cleaning & Uploading CSV...' : 'AI Agent Analyzing Reviews...'}</span>
+          </div>
+        )}
+
+        {!isUploading && !isAnalyzing && uploadStats && !analysisStats && (
           <button
             onClick={handleRunAnalysis}
-            disabled={isAnalyzing}
-            className="inline-flex items-center justify-center space-x-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center space-x-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm transition-colors"
           >
-            {isAnalyzing ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Analyzing Batches...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4" />
-                <span>Run AI Analysis (Batch 5)</span>
-              </>
-            )}
+            <Sparkles className="w-4 h-4" />
+            <span>Re-run AI Analysis</span>
           </button>
         )}
       </div>
@@ -101,6 +110,7 @@ export const UploadCard = ({ onUploadSuccess, onAnalyzeComplete }) => {
             id="csv-file-input"
             accept=".csv"
             onChange={handleFileChange}
+            disabled={isUploading || isAnalyzing}
             className="hidden"
           />
           <label htmlFor="csv-file-input" className="cursor-pointer flex flex-col items-center">
@@ -108,32 +118,13 @@ export const UploadCard = ({ onUploadSuccess, onAnalyzeComplete }) => {
               <FileText className="w-6 h-6 text-emerald-600" />
             </div>
             <span className="text-sm font-semibold text-gray-800">
-              {selectedFile ? selectedFile.name : 'Click to select reviews.csv'}
+              {selectedFile ? selectedFile.name : 'Click to select & auto-analyze a .csv file'}
             </span>
             <span className="text-xs text-gray-500 mt-1">
-              Supports CSV with review_id, product, rating, date, review_text
+              Supports CSV with review_id, product, rating, date, review_text — AI analysis starts automatically
             </span>
           </label>
         </div>
-
-        {selectedFile && !uploadStats && (
-          <div className="mt-4 flex justify-end">
-            <button
-              onClick={handleUpload}
-              disabled={isUploading}
-              className="inline-flex items-center space-x-2 bg-gray-900 hover:bg-gray-800 text-white font-medium text-sm px-5 py-2 rounded-lg transition-colors disabled:opacity-50"
-            >
-              {isUploading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Cleaning & Uploading...</span>
-                </>
-              ) : (
-                <span>Upload & Clean Data</span>
-              )}
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Error alert */}

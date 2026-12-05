@@ -39,7 +39,10 @@ export const handleCSVUpload = async (req, res) => {
     const invalidRatingCount = cleanedRecords.filter((r) => r.rating === null).length;
     const validCount = cleanedRecords.filter((r) => !r.isEmpty).length;
 
-    // 5. Upsert records into MongoDB (idempotent by reviewId)
+    // 5. Clear previous session reviews so only the newly uploaded file is analyzed
+    await Review.deleteMany({});
+
+    // 6. Persist cleaned records into MongoDB (idempotent by reviewId)
     const bulkOps = cleanedRecords.map((review) => ({
       updateOne: {
         filter: { reviewId: review.reviewId },
