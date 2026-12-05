@@ -14,7 +14,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Header from './components/Header';
 import UploadCard from './components/UploadCard';
-import TextSummarizerCard from './components/TextSummarizerCard';
 import SummaryCards from './components/SummaryCards';
 import InsightCards from './components/InsightCards';
 import ProductInsights from './components/ProductInsights';
@@ -134,9 +133,6 @@ export function App() {
           onUploadSuccess={handleDataRefresh}
           onAnalyzeComplete={handleDataRefresh}
         />
-
-        {/* Groq AI Text Summarizer */}
-        <TextSummarizerCard />
 
         {!hasUploaded ? (
           <div className="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center shadow-sm">

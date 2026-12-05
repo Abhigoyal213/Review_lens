@@ -78,17 +78,6 @@ export const generateSuggestedReply = async (reviewId) => {
 };
 
 /**
- * Summarizes user-entered text using Groq AI backend
- *
- * @param {string} text - Raw text to summarize
- * @returns {Promise<Object>} { success, summary, model }
- */
-export const summarizeText = async (text) => {
-  const response = await API.post('/ai/summarize', { text });
-  return response.data;
-};
-
-/**
  * Checks backend server health
  * 
  * @returns {Promise<Object>} Server status and DB state
