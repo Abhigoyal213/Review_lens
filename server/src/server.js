@@ -12,6 +12,7 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import reviewRoutes from './routes/reviewRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 
 // Load environment variables from .env file
 dotenv.config();
@@ -30,6 +31,7 @@ app.use(express.json());
 
 // API Routes
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/ai', aiRoutes);
 
 // Basic welcome route
 app.get('/', (req, res) => {

@@ -23,6 +23,7 @@
     "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "groq-sdk": "^1.6.0",
     "mongoose": "^9.12.3",
     "multer": "^2.5.0",
     "zod": "^4.6.7"

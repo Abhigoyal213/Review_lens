@@ -309,3 +309,52 @@ npm test
 ## 📜 12. Git Commit History
 
 The project was built incrementally across 12 meaningful milestones. The complete history is preserved in [gitlog.txt](file:///c:/LOCAL%20DISK%20D/cedcoss/gitlog.txt).
+
+---
+
+## ⚡ 13. Groq AI Text Summarization Integration
+
+### What Groq AI Does in This Project
+In addition to batch CSV review analysis, ReviewLens includes an interactive **AI Text Summarizer** powered by the **Groq Chat Completions API** (`llama-3.3-70b-versatile`). Users can paste any long product review, customer ticket, or paragraph and generate a concise 2–4 sentence summary in milliseconds.
+
+### Required Dependencies
+- **Backend (`server/`):** `groq-sdk`, `dotenv`, `express`, `cors`
+- **Frontend (`client/`):** `axios`, `lucide-react`, `react`
+
+### How to Obtain a Groq API Key
+1. Visit **[console.groq.com/keys](https://console.groq.com/keys)** and sign in.
+2. Click **Create API Key**, give it a name (e.g. `ReviewLens`), and copy the generated key (`gsk_...`).
+
+### Configure `.env` (`server/.env`)
+Add your Groq key and model inside `server/.env` (`.env` is strictly excluded by `.gitignore` so secrets are never committed):
+```env
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+### How to Run Backend and Frontend
+1. **Start Backend:**
+   ```bash
+   cd server
+   npm install
+   npm start
+   ```
+2. **Start Frontend:**
+   ```bash
+   cd client
+   npm install
+   npm run dev
+   ```
+3. Open **http://localhost:5173** in your browser.
+
+### How to Test the Summarization Feature
+1. **Automated Unit Tests:**
+   ```bash
+   cd server
+   npm test
+   ```
+   *(Includes `tests/groq.test.js` verifying valid summarization, empty/oversized input rejection, missing key, invalid key `401`, and rate limit `429` handling).*
+2. **Manual UI Test:**
+   - Locate the **AI Text Summarizer (Groq)** card on the dashboard.
+   - Try clicking **Summarize** with empty text → verify validation error appears.
+   - Paste a multi-sentence paragraph (10–10,000 characters) and click **Summarize** → verify the loading spinner appears and the concise summary renders below.
