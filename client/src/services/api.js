@@ -9,7 +9,7 @@ import axios from 'axios';
 // Create configured Axios instance
 const API = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
-  timeout: 60000, // 60s timeout for large CSV uploads or AI batch operations
+  timeout: 180000, // 180s timeout for large CSV uploads or AI batch operations
 });
 
 /**

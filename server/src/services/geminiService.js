@@ -177,6 +177,44 @@ export const getGeminiClient = () => {
 };
 
 /**
+ * Helper to call Gemini with automatic fallback across models on 429 (quota) or 503 (overload)
+ */
+const callGeminiWithFallback = async (ai, models, requestPayload) => {
+  const uniqueModels = [...new Set(models.filter(Boolean))];
+  let lastError;
+
+  for (const modelToUse of uniqueModels) {
+    try {
+      return await ai.models.generateContent({
+        model: modelToUse,
+        ...requestPayload,
+      });
+    } catch (err) {
+      lastError = err;
+      const statusNum = Number(err.status) || Number(err.code) || 0;
+      const errorMsg = (err.message || '') + ' ' + (typeof err === 'string' ? err : JSON.stringify(err));
+      const shouldFallback =
+        statusNum === 429 ||
+        statusNum === 503 ||
+        err.status === 'RESOURCE_EXHAUSTED' ||
+        err.status === 'UNAVAILABLE' ||
+        errorMsg.includes('429') ||
+        errorMsg.includes('503') ||
+        errorMsg.includes('quota') ||
+        errorMsg.includes('high demand') ||
+        errorMsg.includes('UNAVAILABLE');
+
+      if (!shouldFallback) {
+        throw err;
+      }
+      console.warn(`⚠️ Model ${modelToUse} unavailable (${statusNum || err.status || '429/503'}). Trying next fallback model...`);
+    }
+  }
+
+  throw lastError;
+};
+
+/**
  * Analyzes a single customer review using the active provider (Gemini or Claude)
  * 
  * @param {string} reviewText - Customer review text
@@ -203,39 +241,16 @@ export const analyzeReviewWithGemini = async (reviewText, product = '', modelNam
   // Provider 2: Google Gemini (Default)
   const ai = getGeminiClient();
   const primaryModel = modelName || process.env.GEMINI_MODEL || 'gemini-3.5-flash';
-  const fallbackModel = 'gemini-3.5-flash-lite';
+  const candidateModels = [primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
-  const callGeminiModel = async (modelToUse) => {
-    return await ai.models.generateContent({
-      model: modelToUse,
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    });
-  };
-
-  let response;
-  try {
-    response = await callGeminiModel(primaryModel);
-  } catch (err) {
-    const errorMsg = (err.message || '') + ' ' + (typeof err === 'string' ? err : JSON.stringify(err));
-    const isOverloaded =
-      err.status === 503 ||
-      err.status === 'UNAVAILABLE' ||
-      errorMsg.includes('503') ||
-      errorMsg.includes('high demand') ||
-      errorMsg.includes('UNAVAILABLE');
-
-    if (isOverloaded && primaryModel !== fallbackModel) {
-      console.warn(`⚠️ Model ${primaryModel} is experiencing high demand (503). Automatically switching to ${fallbackModel}...`);
-      response = await callGeminiModel(fallbackModel);
-    } else {
-      throw err;
-    }
-  }
+  const response = await callGeminiWithFallback(ai, candidateModels, {
+    contents: prompt,
+    config: {
+      systemInstruction: SYSTEM_INSTRUCTION,
+      responseMimeType: 'application/json',
+      temperature: 0.1,
+    },
+  });
 
   if (!response || !response.text) {
     throw new Error('Gemini API returned an empty response.');
@@ -279,43 +294,17 @@ Rules:
 
       const ai = getGeminiClient();
       const primaryModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
-      const fallbackModel = 'gemini-3.5-flash-lite';
+      const candidateModels = [primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
-      try {
-        const response = await ai.models.generateContent({
-          model: primaryModel,
-          contents: prompt,
-          config: {
-            temperature: 0.7,
-          },
-        });
+      const response = await callGeminiWithFallback(ai, candidateModels, {
+        contents: prompt,
+        config: {
+          temperature: 0.7,
+        },
+      });
 
-        if (response && response.text) {
-          return response.text.trim();
-        }
-      } catch (err) {
-        const errorMsg = (err.message || '') + ' ' + (typeof err === 'string' ? err : JSON.stringify(err));
-        const isOverloaded =
-          err.status === 503 ||
-          err.status === 'UNAVAILABLE' ||
-          errorMsg.includes('503') ||
-          errorMsg.includes('high demand') ||
-          errorMsg.includes('UNAVAILABLE');
-
-        if (isOverloaded) {
-          console.warn(`⚠️ Model ${primaryModel} busy (503). Retrying reply with ${fallbackModel}...`);
-          const fallbackResponse = await ai.models.generateContent({
-            model: fallbackModel,
-            contents: prompt,
-            config: {
-              temperature: 0.7,
-            },
-          });
-          if (fallbackResponse && fallbackResponse.text) {
-            return fallbackResponse.text.trim();
-          }
-        }
-        throw err;
+      if (response && response.text) {
+        return response.text.trim();
       }
 
       return `Thank you for reaching out regarding your ${review.product || 'order'}. We sincerely apologize for the inconvenience and our team will resolve this promptly at support@store.com.`;
