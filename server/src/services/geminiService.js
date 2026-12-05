@@ -10,6 +10,7 @@
  */
 
 import { GoogleGenAI } from '@google/genai';
+import Groq from 'groq-sdk';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -24,27 +25,66 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 /**
- * Determines whether to use Google Gemini or FreeModel Claude
+ * Determines whether to use Groq, Google Gemini, or FreeModel Claude
  * Priority:
- * 1. Explicit AI_PROVIDER variable ('gemini' vs 'claude')
- * 2. If GEMINI_API_KEY is populated -> 'gemini'
- * 3. If FREEMODEL_API_KEY is populated -> 'claude'
+ * 1. Explicit AI_PROVIDER variable ('groq' | 'gemini' | 'claude')
+ * 2. If GROQ_API_KEY is populated -> 'groq'
+ * 3. If GEMINI_API_KEY is populated -> 'gemini'
+ * 4. If FREEMODEL_API_KEY is populated -> 'claude'
  */
 export const getActiveProvider = () => {
   const explicit = (process.env.AI_PROVIDER || '').trim().toLowerCase();
+  if (explicit === 'groq') return 'groq';
   if (explicit === 'gemini') return 'gemini';
   if (explicit === 'claude' || explicit === 'freemodel') return 'claude';
 
+  const groqKey = (process.env.GROQ_API_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
   const freeModelKey = (process.env.FREEMODEL_API_KEY || process.env.CLAUDE_API_KEY || '').trim();
 
+  if (groqKey && groqKey !== 'your_groq_api_key_here') {
+    return 'groq';
+  }
   if (geminiKey && geminiKey !== 'your_gemini_api_key_here') {
     return 'gemini';
   }
   if (freeModelKey && freeModelKey !== 'your_freemodel_api_key_here') {
     return 'claude';
   }
-  return 'gemini';
+  return 'groq';
+};
+
+/**
+ * Calls Groq Chat Completions API for review analysis and customer replies
+ */
+const callGroqChat = async (messages, temperature = 0.1, jsonMode = false) => {
+  const apiKey = (process.env.GROQ_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'your_groq_api_key_here') {
+    throw new Error(
+      'Missing Groq API key! Please add GROQ_API_KEY to your server/.env (or Render Environment Variables). ' +
+      'Get your free key at: https://console.groq.com/keys'
+    );
+  }
+
+  const groq = new Groq({ apiKey });
+  const model = (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
+
+  const payload = {
+    model,
+    messages,
+    temperature,
+  };
+
+  if (jsonMode) {
+    payload.response_format = { type: 'json_object' };
+  }
+
+  const completion = await groq.chat.completions.create(payload);
+  const content = completion?.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error('Groq API returned empty content.');
+  }
+  return content;
 };
 
 /**
@@ -226,7 +266,20 @@ export const analyzeReviewWithGemini = async (reviewText, product = '', modelNam
   const provider = getActiveProvider();
   const prompt = buildPrompt(reviewText, product);
 
-  // Provider 1: FreeModel Claude
+  // Provider 1: Groq AI (Default)
+  if (provider === 'groq') {
+    const rawContent = await callGroqChat(
+      [
+        { role: 'system', content: SYSTEM_INSTRUCTION },
+        { role: 'user', content: prompt },
+      ],
+      0.1,
+      true
+    );
+    return parseJSONFromAI(rawContent);
+  }
+
+  // Provider 2: FreeModel Claude
   if (provider === 'claude') {
     const rawContent = await callFreeModel(
       [
@@ -284,6 +337,15 @@ Rules:
 
   try {
     return await executeWithExponentialBackoff(async () => {
+      if (provider === 'groq') {
+        const replyText = await callGroqChat(
+          [{ role: 'user', content: prompt }],
+          0.7,
+          false
+        );
+        return replyText.trim();
+      }
+
       if (provider === 'claude') {
         const replyText = await callFreeModel(
           [{ role: 'user', content: prompt }],
